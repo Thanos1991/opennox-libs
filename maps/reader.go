@@ -238,7 +238,9 @@ func (r *Reader) ReadSections() error {
 		default:
 			r.m.Unknown = append(r.m.Unknown, RawSection{
 				Name: sect,
-				Data: buf.Bytes(),
+				// buf is reused across sections; the data must be cloned or
+				// every RawSection aliases the same backing array
+				Data: append([]byte(nil), buf.Bytes()...),
 			})
 			continue
 		case "MapInfo":
