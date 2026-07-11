@@ -25,25 +25,19 @@ func New(log *slog.Logger, title string, sz image.Point) (*Window, error) {
 	log = noxlog.WithSystem(log, "sdl")
 	// That hint won't work if it is called after sdl.Init
 	sdl.SetHint(sdl.HINT_WINDOWS_DPI_AWARENESS, "permonitorv2")
+	if touchUIEnabled {
+		// the touch UI consumes raw finger events (multi-touch);
+		// SDL's single-finger mouse synthesis would double them up
+		sdl.SetHint("SDL_TOUCH_MOUSE_EVENTS", "0")
+		sdl.SetHint("SDL_MOUSE_TOUCH_EVENTS", "0")
+	}
 	// TODO: if we ever decide to use multiple windows, this will need to be moved elsewhere; same for sdl.Quit
 	if err := sdl.Init(sdl.INIT_VIDEO | sdl.INIT_TIMER); err != nil {
 		return nil, fmt.Errorf("SDL Initialization failed: %w", err)
 	}
 	sdl.SetHint(sdl.HINT_RENDER_SCALE_QUALITY, "1")
-	if err := sdl.GLSetAttribute(sdl.GL_CONTEXT_MAJOR_VERSION, 3); err != nil {
-		return nil, fmt.Errorf("cannot set OpenGL version: %w", err)
-	}
-	if err := sdl.GLSetAttribute(sdl.GL_CONTEXT_MINOR_VERSION, 3); err != nil {
-		return nil, fmt.Errorf("cannot set OpenGL version: %w", err)
-	}
-	if err := sdl.GLSetAttribute(sdl.GL_CONTEXT_PROFILE_CORE, 1); err != nil {
-		return nil, fmt.Errorf("cannot set OpenGL core: %w", err)
-	}
-	if err := sdl.GLSetAttribute(sdl.GL_CONTEXT_FORWARD_COMPATIBLE_FLAG, 1); err != nil {
-		return nil, fmt.Errorf("cannot set OpenGL forward: %w", err)
-	}
-	if err := sdl.GLSetAttribute(sdl.GL_DOUBLEBUFFER, 1); err != nil {
-		return nil, fmt.Errorf("cannot set OpenGL attribute: %w", err)
+	if err := setGLAttrs(); err != nil {
+		return nil, err
 	}
 
 	win, err := sdl.CreateWindow(title, sdl.WINDOWPOS_UNDEFINED, sdl.WINDOWPOS_UNDEFINED, int32(sz.X), int32(sz.Y),
@@ -55,6 +49,9 @@ func New(log *slog.Logger, title string, sz image.Point) (*Window, error) {
 	h := &Window{
 		log: log,
 		win: win, prevSz: sz,
+	}
+	if touchUIEnabled {
+		h.touch = newTouchUI(h)
 	}
 	h.SetScreenMode(seat.Windowed)
 	if err := h.initGL(); err != nil {
@@ -77,6 +74,7 @@ type Window struct {
 	mpos     image.Point
 	onResize []func(sz image.Point)
 	onInput  []func(ev seat.InputEvent)
+	touch    *touchUI
 }
 
 func (win *Window) Close() error {
@@ -137,6 +135,11 @@ func (win *Window) ScreenMaxSize() image.Point {
 
 func (win *Window) setSize(sz image.Point) {
 	win.log.Info("window", "size", sz)
+	if !windowResizeAllowed {
+		// Android: the surface is fixed fullscreen; SDL_SetWindowSize corrupts
+		// the buffer geometry and SurfaceFlinger drops all frames afterwards.
+		return
+	}
 	win.win.SetSize(int32(sz.X), int32(sz.Y))
 }
 
@@ -153,6 +156,9 @@ func (win *Window) ResizeScreen(sz image.Point) {
 }
 
 func (win *Window) setRelative(rel bool) {
+	if !relativeMouseAllowed {
+		rel = false
+	}
 	if win.rel == rel {
 		return
 	}
@@ -163,6 +169,15 @@ func (win *Window) setRelative(rel bool) {
 
 func (win *Window) SetScreenMode(mode seat.ScreenMode) {
 	if win.mode == mode {
+		return
+	}
+	if !windowResizeAllowed {
+		// Android: the surface is always fullscreen. SetFullscreen/SetBordered/
+		// SetResizable reconfigure the native surface and permanently break
+		// SurfaceFlinger presentation, so track the mode without touching SDL.
+		sdl.ShowCursor(sdl.DISABLE)
+		win.setRelative(false)
+		win.mode = mode
 		return
 	}
 	if win.mode == seat.Windowed {
@@ -224,13 +239,39 @@ func (win *Window) initGL() error {
 	if err != nil {
 		return fmt.Errorf("OpenGL bind failed: %w", err)
 	}
-	sdl.GLSetSwapInterval(0)
+	if windowResizeAllowed {
+		sdl.GLSetSwapInterval(0)
+	} else {
+		// Android: interval 0 swaps replace queued buffers without back-pressure
+		// and the compositor can stop latching entirely; keep vsync on.
+		sdl.GLSetSwapInterval(1)
+	}
 	if err := win.gl.Init(win.log); err != nil {
 		return err
 	}
 	return nil
 }
 
+var presentDebug struct {
+	n    int
+	errs int
+	last string
+}
+
 func (win *Window) Present() {
+	if touchUIEnabled && win.touch != nil {
+		win.touch.Tick()
+		win.gl.DrawOverlay(win.ScreenSize(), win.touch.Overlay())
+	}
+	sdl.ClearError()
 	win.win.GLSwap()
+	if err := sdl.GetError(); err != nil {
+		presentDebug.errs++
+		presentDebug.last = err.Error()
+	}
+	presentDebug.n++
+	if presentDebug.n%150 == 0 {
+		win.log.Info("present stats", "frames", presentDebug.n,
+			"swapErrs", presentDebug.errs, "lastErr", presentDebug.last)
+	}
 }

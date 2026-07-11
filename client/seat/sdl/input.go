@@ -79,6 +79,10 @@ func (win *Window) InputTick() {
 					win.log.Debug("SDL_CONTROLLERDEVICEREMAPPED", "ev", ev.GetType())
 				}
 			}
+		case sdl.TouchFingerEvent:
+			if touchUIEnabled && win.touch != nil {
+				win.touch.HandleFinger(&ev)
+			}
 		case sdl.WindowEvent:
 			win.processWindowEvent(&ev)
 		case sdl.QuitEvent:
@@ -99,6 +103,7 @@ func (win *Window) processQuitEvent(ev *sdl.QuitEvent) {
 }
 
 func (win *Window) processWindowEvent(ev *sdl.WindowEvent) {
+	win.log.Info("window event", "ev", int(ev.Event), "d1", ev.Data1, "d2", ev.Data2)
 	switch ev.Event {
 	case sdl.WINDOWEVENT_FOCUS_LOST:
 		win.inputEvent(seat.WindowUnfocused)
@@ -159,6 +164,14 @@ func (win *Window) processMouseButtonEvent(ev *sdl.MouseButtonEvent) {
 		button = seat.MouseButtonMiddle
 	default:
 		return
+	}
+	// Touch taps carry their position on the button event without a preceding
+	// motion event; sync the cursor first so the click lands under the finger.
+	if !win.rel {
+		win.inputEvent(&seat.MouseMoveEvent{
+			Relative: false,
+			Pos:      image.Point{X: int(ev.X), Y: int(ev.Y)},
+		})
 	}
 	win.inputEvent(&seat.MouseButtonEvent{
 		Button:  button,
