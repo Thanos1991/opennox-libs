@@ -76,6 +76,7 @@ func (vm *api) initMeta() {
 }
 
 func (vm *api) init() {
+	vm.initGame()
 	vm.initWaypoint()
 	vm.initWall()
 	vm.initWallGroup()

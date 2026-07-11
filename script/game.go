@@ -27,6 +27,14 @@ func GetGame(ctx context.Context) Game {
 	return ctx.Value(gameKey{}).(Game)
 }
 
+// MapSwitcher is an optional Game capability: switching to a different map.
+// Implementations that support it allow scripts to build multi-map worlds.
+type MapSwitcher interface {
+	// SwitchMap ends the current map and loads the named one,
+	// preserving player characters (campaign-style transition).
+	SwitchMap(name string)
+}
+
 type Game interface {
 	TimeSource
 
