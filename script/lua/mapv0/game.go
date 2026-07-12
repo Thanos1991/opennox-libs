@@ -15,4 +15,28 @@ func (vm *api) initGame() {
 		}
 		sw.SwitchMap(name)
 	})
+
+	// Faction control (script.Factions). Used by the open-world layer to make
+	// the player's own class friendly while other factions stay hostile.
+
+	// Nox.HostClass() -> "warrior"|"wizard"|"conjurer"|""
+	vm.newFuncOn(vm.root, "HostClass", func() string {
+		f, ok := vm.g.(script.Factions)
+		if !ok {
+			return ""
+		}
+		return f.HostPlayerClass()
+	})
+	// Nox.SetHostTeam("wizard") — put the host player on a named team.
+	vm.newFuncOn(vm.root, "SetHostTeam", func(name string) {
+		if f, ok := vm.g.(script.Factions); ok {
+			f.SetHostPlayerTeam(name)
+		}
+	})
+	// Nox.SetMapUnitsTeam("wizard") — put all placed NPCs on a named team.
+	vm.newFuncOn(vm.root, "SetMapUnitsTeam", func(name string) {
+		if f, ok := vm.g.(script.Factions); ok {
+			f.SetAllUnitsTeam(name)
+		}
+	})
 }

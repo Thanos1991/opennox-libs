@@ -35,6 +35,23 @@ type MapSwitcher interface {
 	SwitchMap(name string)
 }
 
+// Factions is an optional Game capability for team-based friend/foe control.
+// The open-world layer uses it to make a player's own class faction friendly
+// while other factions stay hostile: units are enemies unless they share a
+// team, so placing the host player and same-faction units on one named team
+// pacifies them.
+type Factions interface {
+	// HostPlayerClass returns the host player's class ("warrior", "wizard",
+	// "conjurer") or "" if unknown.
+	HostPlayerClass() string
+	// SetHostPlayerTeam puts the host player on the named team, creating it if
+	// needed. An empty name is a no-op.
+	SetHostPlayerTeam(name string)
+	// SetAllUnitsTeam puts every monster/NPC currently on the map on the named
+	// team (players are not affected). An empty name is a no-op.
+	SetAllUnitsTeam(name string)
+}
+
 type Game interface {
 	TimeSource
 
