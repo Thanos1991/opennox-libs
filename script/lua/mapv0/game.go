@@ -39,4 +39,14 @@ func (vm *api) initGame() {
 			f.SetAllUnitsTeam(name)
 		}
 	})
+
+	// Nox.GiveSpellBook(x, y, "SPELL_MAGIC_MISSILE") — spawn a spell-reward
+	// book that teaches the spell on pickup (script.SpellTeacher).
+	vm.newFuncOn(vm.root, "GiveSpellBook", func(x, y float32, spell string) bool {
+		t, ok := vm.g.(script.SpellTeacher)
+		if !ok {
+			return false
+		}
+		return t.GiveSpellBook(x, y, spell)
+	})
 }

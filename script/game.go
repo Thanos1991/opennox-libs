@@ -35,6 +35,16 @@ type MapSwitcher interface {
 	SwitchMap(name string)
 }
 
+// SpellTeacher is an optional Game capability: spawning spell-reward books
+// that permanently teach a spell to the picking player (of a compatible
+// class). Used by the open-world academy to build spell classrooms.
+type SpellTeacher interface {
+	// GiveSpellBook spawns a spell-reward book at (x, y). On pickup it teaches
+	// the named spell (e.g. "SPELL_MAGIC_MISSILE"). Returns false if the spell
+	// name is unknown.
+	GiveSpellBook(x, y float32, spell string) bool
+}
+
 // Factions is an optional Game capability for team-based friend/foe control.
 // The open-world layer uses it to make a player's own class faction friendly
 // while other factions stay hostile: units are enemies unless they share a
